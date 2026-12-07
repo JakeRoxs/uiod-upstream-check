@@ -1,9 +1,9 @@
-import argparse
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from collections.abc import Callable
 from unittest import TestCase
 
 from scripts import update_status_badges
@@ -17,7 +17,11 @@ START_STOP_GUI = """buttonType = {
 """
 
 
-def quiet_call(function, *args, **kwargs):
+def quiet_call(
+    function: Callable[..., object],
+    *args: object,
+    **kwargs: object,
+) -> object:
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
         return function(*args, **kwargs)
 
@@ -26,7 +30,7 @@ class TestUpdateUiodGuiCoverageWorkflows(TestCase):
     def test_load_manifest_validates_required_fields(self):
         with TemporaryDirectory() as directory:
             manifest_path = Path(directory) / "variants.json"
-            manifest_path.write_text(
+            _ = manifest_path.write_text(
                 json.dumps(
                     {
                         "uiod": {
@@ -49,7 +53,7 @@ class TestUpdateUiodGuiCoverageWorkflows(TestCase):
     def test_load_manifest_rejects_missing_required_fields(self):
         with TemporaryDirectory() as directory:
             manifest_path = Path(directory) / "variants.json"
-            manifest_path.write_text(
+            _ = manifest_path.write_text(
                 json.dumps(
                     {
                         "uiod": {
@@ -61,7 +65,7 @@ class TestUpdateUiodGuiCoverageWorkflows(TestCase):
             )
 
             with self.assertRaisesRegex(ValueError, "vendor_path"):
-                update_uiod_gui.load_manifest(manifest_path)
+                _ = update_uiod_gui.load_manifest(manifest_path)
 
     def test_check_generated_accepts_matching_patched_file(self):
         with TemporaryDirectory() as directory:
@@ -70,8 +74,8 @@ class TestUpdateUiodGuiCoverageWorkflows(TestCase):
             patched_path = root / "patched" / "main.gui"
             vendored_path.parent.mkdir(parents=True)
             patched_path.parent.mkdir(parents=True)
-            vendored_path.write_text(START_STOP_GUI, encoding="utf-8")
-            patched_path.write_text(
+            _ = vendored_path.write_text(START_STOP_GUI, encoding="utf-8")
+            _ = patched_path.write_text(
                 update_uiod_gui.apply_spacebar_pause_patch(START_STOP_GUI),
                 encoding="utf-8",
             )
@@ -87,8 +91,8 @@ class TestUpdateUiodGuiCoverageWorkflows(TestCase):
             patched_path = root / "patched" / "main.gui"
             vendored_path.parent.mkdir(parents=True)
             patched_path.parent.mkdir(parents=True)
-            vendored_path.write_text(START_STOP_GUI, encoding="utf-8")
-            patched_path.write_text("stale\n", encoding="utf-8")
+            _ = vendored_path.write_text(START_STOP_GUI, encoding="utf-8")
+            _ = patched_path.write_text("stale\n", encoding="utf-8")
 
             result = quiet_call(update_uiod_gui.check_generated, "uiod", {}, vendored_path, patched_path)
 
@@ -99,9 +103,9 @@ class TestUpdateUiodGuiCoverageWorkflows(TestCase):
             mod_root = Path(directory) / "mods" / "Example"
             target = mod_root / "interface" / "main.gui"
             target.parent.mkdir(parents=True)
-            target.write_text("patched\n", encoding="utf-8")
-            (mod_root / "descriptor.mod").write_text('name="Example"\npicture="thumbnail.png"\n', encoding="utf-8")
-            (mod_root / "thumbnail.png").write_text("image", encoding="utf-8")
+            _ = target.write_text("patched\n", encoding="utf-8")
+            _ = (mod_root / "descriptor.mod").write_text('name="Example"\npicture="thumbnail.png"\n', encoding="utf-8")
+            _ = (mod_root / "thumbnail.png").write_text("image", encoding="utf-8")
             config = {
                 "mod_path": str(mod_root),
                 "upstream_file": "interface/main.gui",
@@ -116,7 +120,7 @@ class TestUpdateUiodGuiCoverageWorkflows(TestCase):
             mod_root = Path(directory) / "mods" / "Example"
             target = mod_root / "interface" / "main.gui"
             target.parent.mkdir(parents=True)
-            target.write_text("patched\n", encoding="utf-8")
+            _ = target.write_text("patched\n", encoding="utf-8")
             config = {
                 "mod_path": str(mod_root),
                 "upstream_file": "interface/main.gui",
@@ -134,7 +138,7 @@ class TestUpdateUiodGuiCoverageWorkflows(TestCase):
             patched_path = root / "patched" / "main.gui"
             mod_root = root / "mods" / "Example"
             upstream_path.parent.mkdir(parents=True)
-            upstream_path.write_text(START_STOP_GUI, encoding="utf-8")
+            _ = upstream_path.write_text(START_STOP_GUI, encoding="utf-8")
             config = {
                 "mod_path": str(mod_root),
                 "upstream_file": "interface/main.gui",
@@ -165,8 +169,8 @@ class TestUpdateUiodGuiCoverageWorkflows(TestCase):
             patched_path = root / "patched" / "main.gui"
             upstream_path.parent.mkdir(parents=True)
             vendored_path.parent.mkdir(parents=True)
-            upstream_path.write_text(START_STOP_GUI, encoding="utf-8")
-            vendored_path.write_text(START_STOP_GUI.replace("yes", "no"), encoding="utf-8")
+            _ = upstream_path.write_text(START_STOP_GUI, encoding="utf-8")
+            _ = vendored_path.write_text(START_STOP_GUI.replace("yes", "no"), encoding="utf-8")
 
             result = quiet_call(
                 update_uiod_gui.check_or_update_upstream,
@@ -186,10 +190,10 @@ class TestUpdateStatusBadgesCoverageWorkflows(TestCase):
     def test_load_json_rejects_non_object_root(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "data.json"
-            path.write_text("[]", encoding="utf-8")
+            _ = path.write_text("[]", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "JSON root must be an object"):
-                update_status_badges.load_json(path)
+                _ = update_status_badges.load_json(path)
 
     def test_workshop_item_metadata_reports_missing_sections(self):
         cases = {
@@ -201,14 +205,14 @@ class TestUpdateStatusBadgesCoverageWorkflows(TestCase):
             path = Path(directory) / "appworkshop_281990.acf"
             for name, content in cases.items():
                 with self.subTest(name=name):
-                    path.write_text(content, encoding="utf-8")
+                    _ = path.write_text(content, encoding="utf-8")
 
                     with self.assertRaises(ValueError):
-                        update_status_badges.workshop_item_metadata(path, "1623423360")
+                        _ = update_status_badges.workshop_item_metadata(path, "1623423360")
 
     def test_render_badge_section_requires_badges_and_metadata_fields(self):
         with self.assertRaisesRegex(ValueError, "Badge index"):
-            update_status_badges.render_badge_section({}, {})
+            _ = update_status_badges.render_badge_section({}, {})
 
         index = {
             "badges": [
@@ -220,7 +224,7 @@ class TestUpdateStatusBadgesCoverageWorkflows(TestCase):
             ]
         }
         with self.assertRaisesRegex(ValueError, "missing metadata field"):
-            update_status_badges.render_badge_section(index, {})
+            _ = update_status_badges.render_badge_section(index, {})
 
     def test_replace_generated_section_inserts_before_first_heading(self):
         index = {
@@ -255,8 +259,8 @@ class TestUpdateStatusBadgesCoverageWorkflows(TestCase):
             docs_path = root / "badges" / "README.md"
             metadata_path = root / "badges" / "metadata.json"
             docs_path.parent.mkdir(parents=True)
-            readme_path.write_text("# Title\n\n## Body\n", encoding="utf-8")
-            docs_path.write_text("old docs\n", encoding="utf-8")
+            _ = readme_path.write_text("# Title\n\n## Body\n", encoding="utf-8")
+            _ = docs_path.write_text("old docs\n", encoding="utf-8")
             metadata = {"version": "1.0.0"}
             index = {
                 "metadata_path": str(metadata_path),
@@ -294,8 +298,8 @@ class TestUpdateStatusBadgesCoverageWorkflows(TestCase):
     def test_derive_versions_uses_file_fallback_when_descriptor_and_workshop_are_unavailable(self):
         with TemporaryDirectory() as directory:
             fallback = Path(directory) / "main.gui"
-            fallback.write_text("gui content", encoding="utf-8")
-            args = argparse.Namespace(
+            _ = fallback.write_text("gui content", encoding="utf-8")
+            args = update_status_badges.BadgeArguments(
                 version="2026.01.01.0000",
                 version_now=False,
                 uiod_version=None,

@@ -93,6 +93,13 @@ jobs:
             --update-all \
             --workshop-root "$GITHUB_WORKSPACE/.steamcmd-cache/content/steamapps/workshop/content/281990"
 
+      - name: Refresh generated mod descriptor versions
+        id: update-mod-descriptors
+        run: |
+          set -euo pipefail
+          python -m scripts.update_mod_descriptors \
+            --workshop-root "$GITHUB_WORKSPACE/.steamcmd-cache/content/steamapps/workshop/content/281990"
+
       - name: Verify generated patched files
         id: verify-generated
         run: python scripts/update_uiod_gui.py --check-generated --all
@@ -106,12 +113,14 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t managed_paths < <(python scripts/update_uiod_gui.py --list-managed-paths)
+          mapfile -t descriptor_paths < <(python -m scripts.update_mod_descriptors --list-managed-paths)
+          managed_paths+=("${descriptor_paths[@]}")
           if git diff --quiet -- "${managed_paths[@]}"; then
-            echo "gui_changed=false" >> "$GITHUB_OUTPUT"
-            echo "No GUI baseline changes detected."
+            echo "upstream_changed=false" >> "$GITHUB_OUTPUT"
+            echo "No upstream GUI or descriptor changes detected."
           else
-            echo "gui_changed=true" >> "$GITHUB_OUTPUT"
-            echo "GUI baseline changes detected."
+            echo "upstream_changed=true" >> "$GITHUB_OUTPUT"
+            echo "Upstream GUI or descriptor changes detected."
           fi
 
       - name: List pull request paths
@@ -121,6 +130,7 @@ jobs:
           {
             echo "paths<<PATHS"
             python scripts/update_uiod_gui.py --list-managed-paths
+            python -m scripts.update_mod_descriptors --list-managed-paths
             printf '%s\n' \
               badges/index.json \
               badges/metadata.json \
@@ -130,7 +140,7 @@ jobs:
 
       - name: Refresh status badges
         id: refresh-status-badges
-        if: steps.detect-gui-changes.outputs.gui_changed == 'true'
+        if: steps.detect-gui-changes.outputs.upstream_changed == 'true'
         run: |
           set -euo pipefail
           python scripts/update_status_badges.py \
@@ -167,10 +177,11 @@ jobs:
           INSTALL_STEAMCMD_OUTCOME: ${{ steps.install-steamcmd.outcome }}
           DOWNLOAD_OUTCOME: ${{ steps.download-uiod.outcome }}
           UPDATE_OUTCOME: ${{ steps.update-gui-files.outcome }}
+          DESCRIPTORS_OUTCOME: ${{ steps.update-mod-descriptors.outcome }}
           VERIFY_OUTCOME: ${{ steps.verify-generated.outcome }}
           TEST_OUTCOME: ${{ steps.unit-tests.outcome }}
           DETECT_GUI_CHANGES_OUTCOME: ${{ steps.detect-gui-changes.outcome }}
-          GUI_CHANGED: ${{ steps.detect-gui-changes.outputs.gui_changed }}
+          UPSTREAM_CHANGED: ${{ steps.detect-gui-changes.outputs.upstream_changed }}
           BADGES_OUTCOME: ${{ steps.refresh-status-badges.outcome }}
           PR_OUTCOME: ${{ steps.create-pull-request.outcome }}
           PR_OPERATION: ${{ steps.create-pull-request.outputs.pull-request-operation }}
@@ -219,7 +230,7 @@ jobs:
           | SteamCMD cache hit | ${STEAMCMD_CACHE_HIT:-false} |
           | Workshop cache outcome | $WORKSHOP_CACHE_OUTCOME |
           | Workshop cache hit | ${WORKSHOP_CACHE_HIT:-false} |
-          | GUI baseline changed | ${GUI_CHANGED:-false} |
+          | Upstream files changed | ${UPSTREAM_CHANGED:-false} |
           | PR operation | ${PR_OPERATION:-none} |
           | PR number | ${PR_NUMBER:-none} |
           | PR result | $pr_result |
@@ -236,6 +247,7 @@ jobs:
           | Install SteamCMD | $INSTALL_STEAMCMD_OUTCOME |
           | Download UI Overhaul Dynamic | $DOWNLOAD_OUTCOME |
           | Update vendored and patched GUI files | $UPDATE_OUTCOME |
+          | Refresh generated mod descriptor versions | $DESCRIPTORS_OUTCOME |
           | Verify generated patched files | $VERIFY_OUTCOME |
           | Run unit tests | $TEST_OUTCOME |
           | Detect GUI baseline changes | $DETECT_GUI_CHANGES_OUTCOME |

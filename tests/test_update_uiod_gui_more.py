@@ -1,15 +1,22 @@
 import json
 import sys
+from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from unittest import TestCase, main
+from unittest.mock import patch
 from tempfile import TemporaryDirectory
 from pathlib import Path
+from typing import cast
 
 from scripts import update_uiod_gui
 
 
-def quiet_call(function, *args, **kwargs):
+def quiet_call(
+    function: Callable[..., object],
+    *args: object,
+    **kwargs: object,
+) -> object:
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
         return function(*args, **kwargs)
 
@@ -27,7 +34,7 @@ class TestUpdateUiodGuiAdditional(TestCase):
         with TemporaryDirectory() as directory:
             vendored_path = Path(directory) / "vendor.gui"
             patched_path = Path(directory) / "patched.gui"
-            patched_path.write_text("patched\n", encoding="utf-8")
+            _ = patched_path.write_text("patched\n", encoding="utf-8")
 
             result = quiet_call(update_uiod_gui.check_generated, "variant", {}, vendored_path, patched_path)
 
@@ -36,7 +43,7 @@ class TestUpdateUiodGuiAdditional(TestCase):
     def test_check_generated_missing_patched_path_returns_error(self):
         with TemporaryDirectory() as directory:
             vendored_path = Path(directory) / "vendor.gui"
-            vendored_path.write_text("vendor\n", encoding="utf-8")
+            _ = vendored_path.write_text("vendor\n", encoding="utf-8")
             patched_path = Path(directory) / "patched.gui"
 
             result = quiet_call(update_uiod_gui.check_generated, "variant", {}, vendored_path, patched_path)
@@ -47,8 +54,8 @@ class TestUpdateUiodGuiAdditional(TestCase):
         with TemporaryDirectory() as directory:
             vendored_path = Path(directory) / "vendor.gui"
             patched_path = Path(directory) / "patched.gui"
-            vendored_path.write_text("buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n}\n", encoding="utf-8")
-            patched_path.write_text("buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n    frame = 1\n    shortcut = \"SPACE\"\n}\n", encoding="utf-8")
+            _ = vendored_path.write_text("buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n}\n", encoding="utf-8")
+            _ = patched_path.write_text("buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n    frame = 1\n    shortcut = \"SPACE\"\n}\n", encoding="utf-8")
 
             result = quiet_call(update_uiod_gui.check_generated, "variant", {"remove_pause_clicksound": True}, vendored_path, patched_path)
 
@@ -78,7 +85,7 @@ class TestUpdateUiodGuiAdditional(TestCase):
             upstream_path = Path(directory) / "upstream.gui"
             vendored_path = Path(directory) / "vendor.gui"
             patched_path = Path(directory) / "patched.gui"
-            upstream_path.write_text(
+            _ = upstream_path.write_text(
                 "buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n}\n",
                 encoding="utf-8",
             )
@@ -106,7 +113,7 @@ class TestUpdateUiodGuiAdditional(TestCase):
     def test_check_or_update_upstream_no_update_vendored_missing_returns_error(self):
         with TemporaryDirectory() as directory:
             upstream_path = Path(directory) / "upstream.gui"
-            upstream_path.write_text(
+            _ = upstream_path.write_text(
                 "buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n}\n",
                 encoding="utf-8",
             )
@@ -132,12 +139,12 @@ class TestUpdateUiodGuiAdditional(TestCase):
             vendored_path = Path(directory) / "vendor.gui"
             patched_path = Path(directory) / "patched.gui"
             local_path = Path(directory) / "local.gui"
-            upstream_path.write_text(
+            _ = upstream_path.write_text(
                 "buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n}\n",
                 encoding="utf-8",
             )
-            vendored_path.write_text(upstream_path.read_text(encoding="utf-8"), encoding="utf-8")
-            local_path.write_text(
+            _ = vendored_path.write_text(upstream_path.read_text(encoding="utf-8"), encoding="utf-8")
+            _ = local_path.write_text(
                 update_uiod_gui.apply_spacebar_pause_patch(upstream_path.read_text(encoding="utf-8")),
                 encoding="utf-8",
             )
@@ -166,12 +173,12 @@ class TestUpdateUiodGuiAdditional(TestCase):
             vendored_path = Path(directory) / "vendor.gui"
             patched_path = Path(directory) / "patched.gui"
             local_path = Path(directory) / "local.gui"
-            upstream_path.write_text(
+            _ = upstream_path.write_text(
                 "buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n}\n",
                 encoding="utf-8",
             )
-            vendored_path.write_text(upstream_path.read_text(encoding="utf-8"), encoding="utf-8")
-            local_path.write_text("buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n    frame = 2\n}\n", encoding="utf-8")
+            _ = vendored_path.write_text(upstream_path.read_text(encoding="utf-8"), encoding="utf-8")
+            _ = local_path.write_text("buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n    frame = 2\n}\n", encoding="utf-8")
 
             result = quiet_call(
                 update_uiod_gui.check_or_update_upstream,
@@ -194,32 +201,40 @@ class TestUpdateUiodGuiAdditional(TestCase):
     def test_load_manifest_empty_manifest_raises(self):
         with TemporaryDirectory() as directory:
             manifest_path = Path(directory) / "variants.json"
-            manifest_path.write_text("{}\n", encoding="utf-8")
+            _ = manifest_path.write_text("{}\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "Manifest must contain at least one variant"):
-                update_uiod_gui.load_manifest(manifest_path)
+                _ = update_uiod_gui.load_manifest(manifest_path)
 
     def test_load_manifest_missing_required_fields_raises(self):
         with TemporaryDirectory() as directory:
             manifest_path = Path(directory) / "variants.json"
-            manifest_path.write_text('{"variant": {"display_name": "Test"}}\n', encoding="utf-8")
+            _ = manifest_path.write_text('{"variant": {"display_name": "Test"}}\n', encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "Variant variant is missing fields"):
-                update_uiod_gui.load_manifest(manifest_path)
+                _ = update_uiod_gui.load_manifest(manifest_path)
 
     def test_variant_paths_uses_overrides(self):
         config = {"vendor_path": "vendor.gui", "patched_path": "patched.gui"}
-        vendored, patched = update_uiod_gui.variant_paths(config, Path("/tmp/vendor.gui"), Path("/tmp/patched.gui"))
+        vendored, patched = update_uiod_gui.variant_paths(
+            cast(update_uiod_gui.VariantConfig, cast(object, config)),
+            Path("/tmp/vendor.gui"),
+            Path("/tmp/patched.gui"),
+        )
 
         self.assertEqual(vendored, Path("/tmp/vendor.gui"))
         self.assertEqual(patched, Path("/tmp/patched.gui"))
 
     def test_mod_gui_path_returns_none_when_mod_path_missing(self):
         config = {"upstream_file": "interface/main.gui"}
-        self.assertIsNone(update_uiod_gui.mod_gui_path(config))
+        self.assertIsNone(update_uiod_gui.mod_gui_path(cast(update_uiod_gui.VariantConfig, cast(object, config))))
 
     def test_check_full_mod_stack_returns_zero_when_mod_path_missing(self):
-        result = update_uiod_gui.check_full_mod_stack("variant", {}, "patched\n")
+        result = update_uiod_gui.check_full_mod_stack(
+            "variant",
+            cast(update_uiod_gui.VariantConfig, cast(object, {})),
+            "patched\n",
+        )
         self.assertEqual(result, 0)
 
     def test_check_full_mod_stack_returns_error_when_descriptor_missing(self):
@@ -230,7 +245,7 @@ class TestUpdateUiodGuiAdditional(TestCase):
             }
             target = Path(directory) / "mods" / "Example Mod" / "interface" / "main.gui"
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("patched\n", encoding="utf-8")
+            _ = target.write_text("patched\n", encoding="utf-8")
 
             result = quiet_call(update_uiod_gui.check_full_mod_stack, "variant", config, "patched\n")
             self.assertEqual(result, 1)
@@ -245,8 +260,8 @@ class TestUpdateUiodGuiAdditional(TestCase):
             mod_root = Path(directory) / "mods" / "Example Mod"
             target = mod_root / "interface" / "main.gui"
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("patched-other\n", encoding="utf-8")
-            (mod_root / "descriptor.mod").write_text("name=\"Test\"\n", encoding="utf-8")
+            _ = target.write_text("patched-other\n", encoding="utf-8")
+            _ = (mod_root / "descriptor.mod").write_text("name=\"Test\"\n", encoding="utf-8")
 
             result = quiet_call(update_uiod_gui.check_full_mod_stack, "variant", config, "patched\n")
             self.assertEqual(result, 1)
@@ -261,8 +276,8 @@ class TestUpdateUiodGuiAdditional(TestCase):
             mod_root = Path(directory) / "mods" / "Example Mod"
             target = mod_root / "interface" / "main.gui"
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("patched\n", encoding="utf-8")
-            (mod_root / "descriptor.mod").write_text("name=\"Example Mod\"\npicture=\"missing.png\"\n", encoding="utf-8")
+            _ = target.write_text("patched\n", encoding="utf-8")
+            _ = (mod_root / "descriptor.mod").write_text("name=\"Example Mod\"\npicture=\"missing.png\"\n", encoding="utf-8")
 
             result = quiet_call(update_uiod_gui.check_full_mod_stack, "variant", config, "patched\n")
             self.assertEqual(result, 1)
@@ -277,8 +292,8 @@ class TestUpdateUiodGuiAdditional(TestCase):
             mod_root = Path(directory) / "mods" / "Example Mod"
             target = mod_root / "interface" / "main.gui"
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("patched\n", encoding="utf-8")
-            (mod_root / "descriptor.mod").write_text("name=\"Wrong Name\"\n", encoding="utf-8")
+            _ = target.write_text("patched\n", encoding="utf-8")
+            _ = (mod_root / "descriptor.mod").write_text("name=\"Wrong Name\"\n", encoding="utf-8")
 
             result = quiet_call(update_uiod_gui.check_full_mod_stack, "variant", config, "patched\n")
             self.assertEqual(result, 1)
@@ -294,8 +309,8 @@ class TestUpdateUiodGuiAdditional(TestCase):
             mod_root = Path(directory) / "mods" / "Example Mod"
             target = mod_root / "interface" / "main.gui"
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("patched\n", encoding="utf-8")
-            (mod_root / "descriptor.mod").write_text(
+            _ = target.write_text("patched\n", encoding="utf-8")
+            _ = (mod_root / "descriptor.mod").write_text(
                 "name=\"Example Mod\"\nremote_file_id=\"456\"\n",
                 encoding="utf-8",
             )
@@ -307,18 +322,18 @@ class TestUpdateUiodGuiAdditional(TestCase):
         with TemporaryDirectory() as directory:
             vendored_path = Path(directory) / "vendor.gui"
             patched_path = Path(directory) / "patched.gui"
-            vendored_path.write_text(
+            _ = vendored_path.write_text(
                 "buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n}\n",
                 encoding="utf-8",
             )
             expected = update_uiod_gui.apply_spacebar_pause_patch(vendored_path.read_text(encoding="utf-8"))
-            patched_path.write_text(expected, encoding="utf-8")
+            _ = patched_path.write_text(expected, encoding="utf-8")
 
             mod_path = Path(directory) / "mods" / "Example Mod"
             target = mod_path / "interface" / "main.gui"
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(expected, encoding="utf-8")
-            (mod_path / "descriptor.mod").write_text("name=\"Example Mod\"\n", encoding="utf-8")
+            _ = target.write_text(expected, encoding="utf-8")
+            _ = (mod_path / "descriptor.mod").write_text("name=\"Example Mod\"\n", encoding="utf-8")
 
             config = {
                 "vendor_path": "vendor.gui",
@@ -335,7 +350,7 @@ class TestUpdateUiodGuiAdditional(TestCase):
             workshop_root = root / "workshop"
             upstream_path = workshop_root / "123" / "interface" / "main.gui"
             upstream_path.parent.mkdir(parents=True)
-            upstream_path.write_text(
+            _ = upstream_path.write_text(
                 "buttonType = {\n    name = \"start_stop_icons\"\n    alwaysTransparent = yes\n}\n",
                 encoding="utf-8",
             )
@@ -385,7 +400,7 @@ class TestUpdateUiodGuiAdditional(TestCase):
             }
         }
 
-        paths = update_uiod_gui.managed_paths(manifest)
+        paths = update_uiod_gui.managed_paths(cast(update_uiod_gui.Manifest, manifest))
 
         self.assertEqual(
             paths,
@@ -401,7 +416,7 @@ class TestUpdateUiodGuiAdditional(TestCase):
             upstream_path = Path(directory) / "upstream.gui"
             vendored_path = Path(directory) / "vendor.gui"
             patched_path = Path(directory) / "patched.gui"
-            upstream_path.write_text(
+            _ = upstream_path.write_text(
                 "buttonType = {\n    name = \"start_stop_icons\"\n}\n",
                 encoding="utf-8",
             )
@@ -437,14 +452,10 @@ class TestUpdateUiodGuiAdditional(TestCase):
                 }
             }
             manifest_path = Path(directory) / "variants.json"
-            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            _ = manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-            original_argv = sys.argv
-            try:
-                sys.argv = [original_argv[0], "--manifest", str(manifest_path), "--all", "--check-generated"]
+            with patch.object(sys, "argv", [sys.argv[0], "--manifest", str(manifest_path), "--all", "--check-generated"]):
                 result = quiet_call(update_uiod_gui.main)
-            finally:
-                sys.argv = original_argv
 
             self.assertEqual(result, 1)
 
@@ -461,14 +472,14 @@ class TestUpdateUiodGuiAdditional(TestCase):
                 }
             }
             manifest_path = Path(directory) / "variants.json"
-            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            _ = manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-            original_argv = sys.argv
-            try:
-                sys.argv = [original_argv[0], "--manifest", str(manifest_path), "--variant", "missing", "--check-generated"]
+            with patch.object(
+                sys,
+                "argv",
+                [sys.argv[0], "--manifest", str(manifest_path), "--variant", "missing", "--check-generated"],
+            ):
                 result = quiet_call(update_uiod_gui.main)
-            finally:
-                sys.argv = original_argv
 
             self.assertEqual(result, 1)
 
@@ -485,12 +496,13 @@ class TestUpdateUiodGuiAdditional(TestCase):
                 }
             }
             manifest_path = Path(directory) / "variants.json"
-            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            _ = manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-            original_argv = sys.argv
-            try:
-                sys.argv = [
-                    original_argv[0],
+            with patch.object(
+                sys,
+                "argv",
+                [
+                    sys.argv[0],
                     "--manifest",
                     str(manifest_path),
                     "--variant",
@@ -498,23 +510,18 @@ class TestUpdateUiodGuiAdditional(TestCase):
                     "--check-generated",
                     "--vendored-main-gui",
                     "vendor.gui",
-                ]
+                ],
+            ):
                 result = quiet_call(update_uiod_gui.main)
-            finally:
-                sys.argv = original_argv
 
             self.assertEqual(result, 1)
 
     def test_main_variants_errors_when_no_variant_or_all(self):
-        original_argv = sys.argv
-        try:
-            sys.argv = [original_argv[0]]
+        with patch.object(sys, "argv", [sys.argv[0]]):
             result = quiet_call(update_uiod_gui.main)
-        finally:
-            sys.argv = original_argv
 
         self.assertEqual(result, 1)
 
 
 if __name__ == "__main__":
-    main()
+    _ = main()

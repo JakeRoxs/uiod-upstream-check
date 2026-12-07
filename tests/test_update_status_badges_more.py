@@ -1,16 +1,21 @@
 import json
 import sys
-from argparse import Namespace
+from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from unittest import TestCase, main
+from unittest.mock import patch
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
 from scripts import update_status_badges
 
 
-def quiet_call(function, *args, **kwargs):
+def quiet_call(
+    function: Callable[..., object],
+    *args: object,
+    **kwargs: object,
+) -> object:
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
         return function(*args, **kwargs)
 
@@ -45,52 +50,52 @@ class TestUpdateStatusBadgesAdditional(TestCase):
 
     def test_parse_keyvalues_tokens_trailing_data_raises(self):
         with self.assertRaisesRegex(ValueError, "Missing value for KeyValues key: extra"):
-            update_status_badges.parse_keyvalues_object('"key" "value" "extra"')
+            _ = update_status_badges.parse_keyvalues_object('"key" "value" "extra"')
 
     def test_workshop_item_metadata_missing_appworkshop_raises(self):
         acf = '"NotAppWorkshop"\n{\n}\n'
         with TemporaryDirectory() as directory:
             path = Path(directory) / "appworkshop_281990.acf"
-            path.write_text(acf, encoding="utf-8")
+            _ = path.write_text(acf, encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "Missing AppWorkshop object"):
-                update_status_badges.workshop_item_metadata(path, "1623423360")
+                _ = update_status_badges.workshop_item_metadata(path, "1623423360")
 
     def test_workshop_item_metadata_missing_workshop_installed_raises(self):
         acf = '"AppWorkshop"\n{\n    "WorkshopItemsInstalled"\n    {\n    }\n}\n'
         with TemporaryDirectory() as directory:
             path = Path(directory) / "appworkshop_281990.acf"
-            path.write_text(acf, encoding="utf-8")
+            _ = path.write_text(acf, encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "Missing workshop item 1623423360"):
-                update_status_badges.workshop_item_metadata(path, "1623423360")
+                _ = update_status_badges.workshop_item_metadata(path, "1623423360")
 
     def test_uoid_version_from_workshop_acf_missing_timeupdated_raises(self):
         acf = '"AppWorkshop"\n{\n    "WorkshopItemsInstalled"\n    {\n        "1623423360"\n        {\n        }\n    }\n}\n'
         with TemporaryDirectory() as directory:
             path = Path(directory) / "appworkshop_281990.acf"
-            path.write_text(acf, encoding="utf-8")
+            _ = path.write_text(acf, encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "missing timeupdated"):
-                update_status_badges.uiod_version_from_workshop_acf(path, "1623423360")
+                _ = update_status_badges.uiod_version_from_workshop_acf(path, "1623423360")
 
     def test_uoid_version_from_descriptor_missing_raises(self):
         descriptor = 'name="UI Overhaul Dynamic"\n'
         with TemporaryDirectory() as directory:
             path = Path(directory) / "descriptor.mod"
-            path.write_text(descriptor, encoding="utf-8")
+            _ = path.write_text(descriptor, encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "Descriptor is missing version"):
-                update_status_badges.uiod_version_from_descriptor(path)
+                _ = update_status_badges.uiod_version_from_descriptor(path)
 
     def test_stellaris_version_from_descriptor_missing_raises(self):
         descriptor = 'name="UI Overhaul Dynamic"\n'
         with TemporaryDirectory() as directory:
             path = Path(directory) / "descriptor.mod"
-            path.write_text(descriptor, encoding="utf-8")
+            _ = path.write_text(descriptor, encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "Descriptor is missing supported_version"):
-                update_status_badges.stellaris_version_from_descriptor(path)
+                _ = update_status_badges.stellaris_version_from_descriptor(path)
 
     def test_render_badge_docs_with_default_heading(self):
         index = {
@@ -123,9 +128,9 @@ class TestUpdateStatusBadgesAdditional(TestCase):
     def test_derive_descriptor_versions_uses_descriptor_when_present(self):
         with TemporaryDirectory() as directory:
             descriptor = Path(directory) / "descriptor.mod"
-            descriptor.write_text('name="UI Overhaul Dynamic"\nversion="4.4.*"\nsupported_version="v4.4.*"\n', encoding="utf-8")
-            args = Namespace(
-                uiod_descriptor=str(descriptor),
+            _ = descriptor.write_text('name="UI Overhaul Dynamic"\nversion="4.4.*"\nsupported_version="v4.4.*"\n', encoding="utf-8")
+            args = update_status_badges.BadgeArguments(
+                uiod_descriptor=descriptor,
                 uiod_version=None,
                 stellaris_version=None,
                 workshop_acf=None,
@@ -137,8 +142,8 @@ class TestUpdateStatusBadgesAdditional(TestCase):
             self.assertEqual(stellaris_version, "v4.4.*")
 
     def test_derive_descriptor_versions_missing_descriptor_raises_when_fallback_absent(self):
-        args = Namespace(
-            uiod_descriptor=str(Path("missing.mod")),
+        args = update_status_badges.BadgeArguments(
+            uiod_descriptor=Path("missing.mod"),
             uiod_version=None,
             stellaris_version=None,
             workshop_acf=None,
@@ -146,14 +151,14 @@ class TestUpdateStatusBadgesAdditional(TestCase):
         )
 
         with self.assertRaisesRegex(FileNotFoundError, "UIOD descriptor not found"):
-            update_status_badges.derive_descriptor_versions(args)
+            _ = update_status_badges.derive_descriptor_versions(args)
 
     def test_derive_workshop_version_reads_from_acf_when_present(self):
         with TemporaryDirectory() as directory:
             acf_path = Path(directory) / "appworkshop_281990.acf"
-            acf_path.write_text('"AppWorkshop"\n{\n    "WorkshopItemsInstalled"\n    {\n        "1623423360"\n        {\n            "timeupdated" "1767225600"\n        }\n    }\n}\n', encoding="utf-8")
-            args = Namespace(
-                workshop_acf=str(acf_path),
+            _ = acf_path.write_text('"AppWorkshop"\n{\n    "WorkshopItemsInstalled"\n    {\n        "1623423360"\n        {\n            "timeupdated" "1767225600"\n        }\n    }\n}\n', encoding="utf-8")
+            args = update_status_badges.BadgeArguments(
+                workshop_acf=acf_path,
                 uiod_file_fallback=None,
                 uiod_version=None,
                 uiod_workshop_id="1623423360",
@@ -163,18 +168,18 @@ class TestUpdateStatusBadgesAdditional(TestCase):
             self.assertEqual(result, "2026.01.01.0000")
 
     def test_derive_workshop_version_missing_acf_and_no_fallback_raises(self):
-        args = Namespace(
-            workshop_acf=str(Path("missing.acf")),
+        args = update_status_badges.BadgeArguments(
+            workshop_acf=Path("missing.acf"),
             uiod_file_fallback=None,
             uiod_version=None,
             uiod_workshop_id="1623423360",
         )
 
         with self.assertRaisesRegex(FileNotFoundError, "Workshop ACF file not found"):
-            update_status_badges.derive_workshop_version(args, None)
+            _ = update_status_badges.derive_workshop_version(args, None)
 
     def test_derive_file_fallback_version_preserves_existing_version(self):
-        args = Namespace(
+        args = update_status_badges.BadgeArguments(
             uiod_file_fallback=None,
         )
 
@@ -184,8 +189,8 @@ class TestUpdateStatusBadgesAdditional(TestCase):
         with TemporaryDirectory() as directory:
             metadata_path = Path(directory) / "metadata.json"
             readme_path = Path(directory) / "README.md"
-            metadata_path.write_text('{"version": "1.0"}\n', encoding="utf-8")
-            readme_path.write_text("# Title\n", encoding="utf-8")
+            _ = metadata_path.write_text('{"version": "1.0"}\n', encoding="utf-8")
+            _ = readme_path.write_text("# Title\n", encoding="utf-8")
             index = {
                 "metadata_path": str(metadata_path),
                 "readme_path": str(readme_path),
@@ -203,7 +208,7 @@ class TestUpdateStatusBadgesAdditional(TestCase):
                 "end_marker": "<!-- status-badges:end -->",
             }
 
-            current_readme, next_readme, current_docs, next_docs = update_status_badges.render_outputs(
+            current_readme, next_readme, current_docs, _ = update_status_badges.render_outputs(
                 index,
                 {"version": "1.0"},
                 readme_path,
@@ -244,27 +249,23 @@ class TestUpdateStatusBadgesAdditional(TestCase):
                 "end_marker": "<!-- status-badges:end -->",
             }
             index_path = Path(directory) / "index.json"
-            index_path.write_text(json.dumps(index), encoding="utf-8")
+            _ = index_path.write_text(json.dumps(index), encoding="utf-8")
             metadata_path = Path(directory) / "metadata.json"
-            metadata_path.write_text('{"version": "1.0"}\n', encoding="utf-8")
+            _ = metadata_path.write_text('{"version": "1.0"}\n', encoding="utf-8")
             readme_path = Path(directory) / "README.md"
-            readme_path.write_text("# Title\n", encoding="utf-8")
+            _ = readme_path.write_text("# Title\n", encoding="utf-8")
 
-            original_argv = sys.argv
-            try:
-                sys.argv = [original_argv[0], "--index", str(index_path), "--version", "1.1", "--check"]
+            with patch.object(sys, "argv", [sys.argv[0], "--index", str(index_path), "--version", "1.1", "--check"]):
                 result = quiet_call(update_status_badges.main)
-            finally:
-                sys.argv = original_argv
 
             self.assertEqual(result, 1)
 
     def test_write_json_writes_formatted_data(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "metadata.json"
-            update_status_badges.write_json(path, {"version": "2.0"})
+            _ = update_status_badges.write_json(path, {"version": "2.0"})
             self.assertEqual(path.read_text(encoding="utf-8"), '{\n  "version": "2.0"\n}\n')
 
 
 if __name__ == "__main__":
-    main()
+    _ = main()

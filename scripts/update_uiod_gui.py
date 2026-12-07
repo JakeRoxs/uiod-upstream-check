@@ -4,10 +4,42 @@ import json
 import re
 from pathlib import Path
 import sys
+from dataclasses import dataclass
+from typing import NotRequired, TypedDict, cast
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "variants.json"
+
+
+class VariantConfig(TypedDict):
+    display_name: str
+    workshop_id: str
+    upstream_file: str
+    vendor_path: str
+    patched_path: str
+    mod_path: str
+    remove_pause_clicksound: NotRequired[bool]
+    published_workshop_id: NotRequired[str]
+
+
+Manifest = dict[str, VariantConfig]
+
+
+@dataclass
+class UpdateArguments:
+    upstream_gui: Path | None
+    manifest: Path
+    variant: str | None
+    all: bool
+    local_main_gui: Path | None
+    vendored_main_gui: Path | None
+    patched_main_gui: Path | None
+    update: bool
+    update_all: bool
+    workshop_root: Path | None
+    list_managed_paths: bool
+    check_generated: bool
 
 
 def normalize_text(path: Path) -> str:
@@ -95,33 +127,34 @@ def unified_diff(expected: str, actual: str, expected_path: str, actual_path: st
 
 def write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    _ = path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def load_manifest(path: Path) -> dict:
+def load_manifest(path: Path) -> Manifest:
     with path.open(encoding="utf-8") as file:
-        manifest = json.load(file)
+        manifest = cast(object, json.load(file))
 
     if not isinstance(manifest, dict) or not manifest:
         raise ValueError(f"Manifest must contain at least one variant: {path}")
 
+    typed_manifest = cast(Manifest, manifest)
     required_fields = {"display_name", "workshop_id", "upstream_file", "vendor_path", "patched_path", "mod_path"}
-    for variant, config in manifest.items():
+    for variant, config in typed_manifest.items():
         missing = required_fields - set(config)
         if missing:
             missing_fields = ", ".join(sorted(missing))
             raise ValueError(f"Variant {variant} is missing fields: {missing_fields}")
 
-    return manifest
+    return typed_manifest
 
 
-def variant_paths(config: dict, vendored_override: Path | None, patched_override: Path | None) -> tuple[Path, Path]:
+def variant_paths(config: VariantConfig, vendored_override: Path | None, patched_override: Path | None) -> tuple[Path, Path]:
     vendored_path = vendored_override or ROOT / config["vendor_path"]
     patched_path = patched_override or ROOT / config["patched_path"]
     return vendored_path, patched_path
 
 
-def mod_gui_path(config: dict) -> Path | None:
+def mod_gui_path(config: VariantConfig) -> Path | None:
     mod_path = config.get("mod_path")
     if not mod_path:
         return None
@@ -134,12 +167,12 @@ def descriptor_value(text: str, key: str) -> str | None:
     return match.group(1) if match else None
 
 
-def expected_mod_name(config: dict) -> str | None:
+def expected_mod_name(config: VariantConfig) -> str | None:
     mod_path = config.get("mod_path")
     return Path(mod_path).name if mod_path else None
 
 
-def validate_descriptor_metadata(variant: str, config: dict, descriptor_text: str) -> int:
+def validate_descriptor_metadata(variant: str, config: VariantConfig, descriptor_text: str) -> int:
     expected_name = expected_mod_name(config)
     if expected_name is None:
         return 0
@@ -165,7 +198,7 @@ def validate_descriptor_metadata(variant: str, config: dict, descriptor_text: st
     return 0
 
 
-def check_full_mod_stack(variant: str, config: dict, patched_text: str) -> int:
+def check_full_mod_stack(variant: str, config: VariantConfig, patched_text: str) -> int:
     target = mod_gui_path(config)
     if target is None:
         return 0
@@ -198,7 +231,7 @@ def check_full_mod_stack(variant: str, config: dict, patched_text: str) -> int:
     return 0
 
 
-def write_full_mod_stack(config: dict, patched_text: str) -> Path | None:
+def write_full_mod_stack(config: VariantConfig, patched_text: str) -> Path | None:
     target = mod_gui_path(config)
     if target is None:
         return None
@@ -206,7 +239,7 @@ def write_full_mod_stack(config: dict, patched_text: str) -> Path | None:
     return target
 
 
-def check_generated(variant: str, config: dict, vendored_path: Path, patched_path: Path) -> int:
+def check_generated(variant: str, config: VariantConfig, vendored_path: Path, patched_path: Path) -> int:
     if not vendored_path.exists():
         print(f"Vendored GUI not found for {variant}: {vendored_path}", file=sys.stderr)
         return 1
@@ -238,7 +271,7 @@ def check_generated(variant: str, config: dict, vendored_path: Path, patched_pat
 
 def check_or_update_upstream(
     variant: str,
-    config: dict,
+    config: VariantConfig,
     upstream_path: Path,
     vendored_path: Path,
     patched_path: Path,
@@ -301,12 +334,12 @@ def check_or_update_upstream(
     return 1
 
 
-def workshop_upstream_path(workshop_root: Path, config: dict) -> Path:
+def workshop_upstream_path(workshop_root: Path, config: VariantConfig) -> Path:
     return workshop_root / config["workshop_id"] / config["upstream_file"]
 
 
-def update_all_variants(manifest: dict, workshop_root: Path) -> int:
-    results = []
+def update_all_variants(manifest: Manifest, workshop_root: Path) -> int:
+    results: list[int] = []
     for variant, config in manifest.items():
         vendored_path, patched_path = variant_paths(config, None, None)
         results.append(
@@ -323,8 +356,8 @@ def update_all_variants(manifest: dict, workshop_root: Path) -> int:
     return 0 if all(result == 0 for result in results) else 1
 
 
-def managed_paths(manifest: dict) -> list[Path]:
-    paths = []
+def managed_paths(manifest: Manifest) -> list[Path]:
+    paths: list[Path] = []
     for config in manifest.values():
         paths.append(Path(config["vendor_path"]))
         paths.append(Path(config["patched_path"]))
@@ -334,78 +367,92 @@ def managed_paths(manifest: dict) -> list[Path]:
     return paths
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args() -> UpdateArguments:
     parser = argparse.ArgumentParser(
         description=(
             "Check or update vendored UI Overhaul Dynamic GUI files and regenerate "
             "spacebar pause patched outputs."
         )
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "upstream_gui",
         nargs="?",
         type=Path,
         help="Downloaded upstream GUI file path for --variant. Not needed with --check-generated.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--manifest",
         type=Path,
         default=DEFAULT_MANIFEST,
         help=f"Variant manifest path. Defaults to {DEFAULT_MANIFEST}.",
     )
-    parser.add_argument("--variant", help="Variant key from variants.json.")
-    parser.add_argument(
+    _ = parser.add_argument("--variant", help="Variant key from variants.json.")
+    _ = parser.add_argument(
         "--all",
         action="store_true",
         help="Apply --check-generated to every manifest variant.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--local-main-gui",
         type=Path,
         default=None,
         help="Optional local patched GUI path to verify against the generated patch.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--vendored-main-gui",
         type=Path,
         default=None,
         help="Override the selected variant's vendored upstream GUI path.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--patched-main-gui",
         type=Path,
         default=None,
         help="Override the selected variant's generated patched GUI path.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--update",
         action="store_true",
         help="Update the vendored baseline and regenerate the patched GUI from upstream.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--update-all",
         action="store_true",
         help="Update every manifest variant from --workshop-root.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--workshop-root",
         type=Path,
         help="Steam workshop content root containing one directory per workshop item ID.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--list-managed-paths",
         action="store_true",
         help="Print manifest-managed GUI output paths, one per line.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--check-generated",
         action="store_true",
         help="Verify patched output equals vendored baseline plus the spacebar pause patch.",
     )
-    return parser.parse_args()
+    parsed = parser.parse_args()
+    return UpdateArguments(
+        upstream_gui=cast(Path | None, parsed.upstream_gui),
+        manifest=cast(Path, parsed.manifest),
+        variant=cast(str | None, parsed.variant),
+        all=cast(bool, parsed.all),
+        local_main_gui=cast(Path | None, parsed.local_main_gui),
+        vendored_main_gui=cast(Path | None, parsed.vendored_main_gui),
+        patched_main_gui=cast(Path | None, parsed.patched_main_gui),
+        update=cast(bool, parsed.update),
+        update_all=cast(bool, parsed.update_all),
+        workshop_root=cast(Path | None, parsed.workshop_root),
+        list_managed_paths=cast(bool, parsed.list_managed_paths),
+        check_generated=cast(bool, parsed.check_generated),
+    )
 
 
-def load_manifest_for_args(args: argparse.Namespace) -> dict | None:
+def load_manifest_for_args(args: UpdateArguments) -> Manifest | None:
     try:
         return load_manifest(args.manifest)
     except (OSError, ValueError) as error:
@@ -413,13 +460,13 @@ def load_manifest_for_args(args: argparse.Namespace) -> dict | None:
         return None
 
 
-def list_managed_paths(manifest: dict) -> int:
+def list_managed_paths(manifest: Manifest) -> int:
     for path in managed_paths(manifest):
         print(path.as_posix())
     return 0
 
 
-def run_update_all(args: argparse.Namespace, manifest: dict) -> int:
+def run_update_all(args: UpdateArguments, manifest: Manifest) -> int:
     if args.workshop_root is None:
         print("--workshop-root is required with --update-all.", file=sys.stderr)
         return 1
@@ -429,7 +476,7 @@ def run_update_all(args: argparse.Namespace, manifest: dict) -> int:
     return update_all_variants(manifest, args.workshop_root)
 
 
-def check_all_generated(args: argparse.Namespace, manifest: dict) -> int:
+def check_all_generated(args: UpdateArguments, manifest: Manifest) -> int:
     if not args.check_generated:
         print("--all is only supported with --check-generated.", file=sys.stderr)
         return 1
@@ -437,14 +484,14 @@ def check_all_generated(args: argparse.Namespace, manifest: dict) -> int:
         print("Path overrides are not supported with --all.", file=sys.stderr)
         return 1
 
-    results = []
+    results: list[int] = []
     for variant, config in manifest.items():
         vendored_path, patched_path = variant_paths(config, None, None)
         results.append(check_generated(variant, config, vendored_path, patched_path))
     return 0 if all(result == 0 for result in results) else 1
 
 
-def get_selected_variant_config(args: argparse.Namespace, manifest: dict) -> dict | None:
+def get_selected_variant_config(args: UpdateArguments, manifest: Manifest) -> VariantConfig | None:
     if not args.variant:
         print("--variant is required unless --all is used.", file=sys.stderr)
         return None
@@ -455,21 +502,22 @@ def get_selected_variant_config(args: argparse.Namespace, manifest: dict) -> dic
     return manifest[args.variant]
 
 
-def run_selected_variant(args: argparse.Namespace, manifest: dict) -> int:
+def run_selected_variant(args: UpdateArguments, manifest: Manifest) -> int:
     config = get_selected_variant_config(args, manifest)
-    if config is None:
+    variant = args.variant
+    if config is None or variant is None:
         return 1
 
     vendored_path, patched_path = variant_paths(config, args.vendored_main_gui, args.patched_main_gui)
     if args.check_generated:
-        return check_generated(args.variant, config, vendored_path, patched_path)
+        return check_generated(variant, config, vendored_path, patched_path)
 
     if args.upstream_gui is None:
         print("upstream_gui is required unless --check-generated is used.", file=sys.stderr)
         return 1
 
     return check_or_update_upstream(
-        args.variant,
+        variant,
         config,
         args.upstream_gui,
         vendored_path,

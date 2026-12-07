@@ -1,6 +1,7 @@
 from unittest import TestCase, main
 from tempfile import TemporaryDirectory
 from pathlib import Path
+from typing import cast
 
 from scripts import update_status_badges
 from scripts import update_uiod_gui
@@ -37,14 +38,14 @@ class TestUpdateUiodGui(TestCase):
     alwaysTransparent = yes
 }\n"""
         with self.assertRaisesRegex(ValueError, "Could not find the start_stop_icons pause button"):
-            update_uiod_gui.apply_spacebar_pause_patch(upstream)
+            _ = update_uiod_gui.apply_spacebar_pause_patch(upstream)
 
     def test_raises_when_buttontype_block_missing(self):
         upstream = """name = "start_stop_icons"
     alwaysTransparent = yes
 }\n"""
         with self.assertRaisesRegex(ValueError, "Could not find the start_stop_icons buttonType block start"):
-            update_uiod_gui.apply_spacebar_pause_patch(upstream)
+            _ = update_uiod_gui.apply_spacebar_pause_patch(upstream)
 
     def test_raises_when_alwaystransparent_missing(self):
         upstream = """buttonType = {
@@ -52,7 +53,7 @@ class TestUpdateUiodGui(TestCase):
     frame = 1
 }\n"""
         with self.assertRaisesRegex(ValueError, "Could not find alwaysTransparent = yes in the start_stop_icons buttonType block"):
-            update_uiod_gui.apply_spacebar_pause_patch(upstream)
+            _ = update_uiod_gui.apply_spacebar_pause_patch(upstream)
 
     def test_writes_full_mod_stack_gui(self):
         with TemporaryDirectory() as directory:
@@ -62,10 +63,15 @@ class TestUpdateUiodGui(TestCase):
                 "upstream_file": "interface/main.gui",
             }
 
-            target = update_uiod_gui.write_full_mod_stack(config, "patched\n")
+            target = update_uiod_gui.write_full_mod_stack(
+                cast(update_uiod_gui.VariantConfig, cast(object, config)),
+                "patched\n",
+            )
 
             self.assertEqual((root / "mods" / "Example Mod" / "interface" / "main.gui"), target)
-            self.assertEqual("patched\n", target.read_text(encoding="utf-8"))
+            if target is None:
+                self.fail("Expected a mod GUI path.")
+            self.assertEqual(target.read_text(encoding="utf-8"), "patched\n")
 
 
 class TestUpdateStatusBadges(TestCase):
@@ -86,7 +92,7 @@ class TestUpdateStatusBadges(TestCase):
 '''
         with TemporaryDirectory() as directory:
             path = Path(directory) / "appworkshop_281990.acf"
-            path.write_text(acf, encoding="utf-8")
+            _ = path.write_text(acf, encoding="utf-8")
 
             version = update_status_badges.uiod_version_from_workshop_acf(path, "1623423360")
 
@@ -100,7 +106,7 @@ remote_file_id="1623423360"
 '''
         with TemporaryDirectory() as directory:
             path = Path(directory) / "descriptor.mod"
-            path.write_text(descriptor, encoding="utf-8")
+            _ = path.write_text(descriptor, encoding="utf-8")
 
             version = update_status_badges.uiod_version_from_descriptor(path)
 
@@ -114,7 +120,7 @@ remote_file_id="1623423360"
 '''
         with TemporaryDirectory() as directory:
             path = Path(directory) / "descriptor.mod"
-            path.write_text(descriptor, encoding="utf-8")
+            _ = path.write_text(descriptor, encoding="utf-8")
 
             version = update_status_badges.stellaris_version_from_descriptor(path)
 
@@ -123,7 +129,7 @@ remote_file_id="1623423360"
     def test_file_fallback_uses_content_hash_instead_of_workshop_id(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "main.gui"
-            path.write_text("gui content", encoding="utf-8")
+            _ = path.write_text("gui content", encoding="utf-8")
 
             version = update_status_badges.uiod_version_from_file(path)
 
@@ -201,4 +207,4 @@ remote_file_id="1623423360"
 
 
 if __name__ == "__main__":
-    main()
+    _ = main()

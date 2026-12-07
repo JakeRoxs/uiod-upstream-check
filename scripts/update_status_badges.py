@@ -1,23 +1,55 @@
 import argparse
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
 import json
 from pathlib import Path
+from typing import TypeAlias, TypedDict, cast
 from urllib.parse import quote
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_INDEX = ROOT / "badges" / "index.json"
 DEFAULT_UIOD_WORKSHOP_ID = "1623423360"
+JsonObject = dict[str, object]
+KeyValuesObject: TypeAlias = dict[str, str | dict[str, object]]
 
 
-def load_json(path: Path) -> dict:
+class BadgeDefinition(TypedDict):
+    id: str
+    label: str
+    metadata_field: str
+    source: str
+    logic: str
+    color: str
+
+
+BadgeIndex: TypeAlias = Mapping[str, object]
+
+
+@dataclass
+class BadgeArguments:
+    index: Path = DEFAULT_INDEX
+    version: str | None = None
+    version_now: bool = False
+    uiod_version: str | None = None
+    stellaris_version: str | None = None
+    uiod_descriptor: Path | None = None
+    workshop_acf: Path | None = None
+    uiod_workshop_id: str = DEFAULT_UIOD_WORKSHOP_ID
+    uiod_file_fallback: Path | None = None
+    sync_status: str | None = None
+    check: bool = False
+
+
+def load_json(path: Path) -> JsonObject:
     with path.open(encoding="utf-8") as file:
-        data = json.load(file)
+        data = cast(object, json.load(file))
 
     if not isinstance(data, dict):
         raise ValueError(f"JSON root must be an object: {path}")
-    return data
+    return cast(JsonObject, data)
 
 
 def resolve_repo_path(path: str) -> Path:
@@ -47,7 +79,7 @@ def current_timestamp_version() -> str:
     return datetime.now(UTC).strftime("%Y.%m.%d.%H%M")
 
 
-def parse_keyvalues_object(text: str) -> dict:
+def parse_keyvalues_object(text: str) -> KeyValuesObject:
     tokens = re_keyvalues_tokens(text)
     parsed, next_index = parse_keyvalues_tokens(tokens, 0)
     if next_index != len(tokens):
@@ -55,15 +87,15 @@ def parse_keyvalues_object(text: str) -> dict:
     return parsed
 
 
-def parse_keyvalues_tokens(tokens: list[str], index: int) -> tuple[dict, int]:
-    result = {}
+def parse_keyvalues_tokens(tokens: list[str], index: int) -> tuple[KeyValuesObject, int]:
+    result: KeyValuesObject = {}
     while index < len(tokens):
         token = tokens[index]
         if token == "}":
             return result, index + 1
         key = keyvalues_key(token)
         value, index = parse_keyvalues_value(tokens, index + 1, key)
-        result[key] = value
+        result[key] = cast(str | dict[str, object], value)
     return result, index
 
 
@@ -73,7 +105,7 @@ def keyvalues_key(token: str) -> str:
     return token
 
 
-def parse_keyvalues_value(tokens: list[str], index: int, key: str) -> tuple[object, int]:
+def parse_keyvalues_value(tokens: list[str], index: int, key: str) -> tuple[str | KeyValuesObject, int]:
     if index >= len(tokens):
         raise ValueError(f"Missing value for KeyValues key: {key}")
     if tokens[index] == "{":
@@ -84,27 +116,25 @@ def parse_keyvalues_value(tokens: list[str], index: int, key: str) -> tuple[obje
 def re_keyvalues_tokens(text: str) -> list[str]:
     import re
 
-    tokens = []
+    tokens: list[str] = []
     for match in re.finditer(r'"((?:\\.|[^"\\])*)"|([{}])', text):
         quoted, bare = match.groups()
-        tokens.append(quoted if quoted is not None else bare)
+        tokens.append(quoted if quoted is not None else cast(str, bare))
     return tokens
 
 
-def workshop_item_metadata(acf_path: Path, workshop_id: str) -> dict:
+def workshop_item_metadata(acf_path: Path, workshop_id: str) -> KeyValuesObject:
     parsed = parse_keyvalues_object(acf_path.read_text(encoding="utf-8", errors="replace"))
-    app_workshop = parsed.get("AppWorkshop")
-    if not isinstance(app_workshop, dict):
-        raise ValueError(f"Missing AppWorkshop object in {acf_path}")
-
-    installed = app_workshop.get("WorkshopItemsInstalled")
-    if not isinstance(installed, dict):
-        raise ValueError(f"Missing WorkshopItemsInstalled object in {acf_path}")
-
-    item = installed.get(workshop_id)
-    if not isinstance(item, dict):
-        raise ValueError(f"Missing workshop item {workshop_id} in {acf_path}")
+    app_workshop = keyvalues_object(parsed.get("AppWorkshop"), "AppWorkshop", acf_path)
+    installed = keyvalues_object(app_workshop.get("WorkshopItemsInstalled"), "WorkshopItemsInstalled", acf_path)
+    item = keyvalues_object(installed.get(workshop_id), f"workshop item {workshop_id}", acf_path)
     return item
+
+
+def keyvalues_object(value: str | dict[str, object] | None, name: str, path: Path) -> KeyValuesObject:
+    if not isinstance(value, dict):
+        raise ValueError(f"Missing {name} object in {path}")
+    return cast(KeyValuesObject, value)
 
 
 def uiod_version_from_workshop_acf(acf_path: Path, workshop_id: str) -> str:
@@ -112,6 +142,8 @@ def uiod_version_from_workshop_acf(acf_path: Path, workshop_id: str) -> str:
     time_updated = metadata.get("timeupdated")
     if time_updated is None:
         raise ValueError(f"Workshop item {workshop_id} is missing timeupdated in {acf_path}")
+    if not isinstance(time_updated, str):
+        raise ValueError(f"Workshop item {workshop_id} has invalid timeupdated in {acf_path}")
     return timestamp_version(int(time_updated))
 
 
@@ -142,14 +174,14 @@ def uiod_version_from_file(path: Path) -> str:
     return f"sha-{digest}"
 
 
-def render_badge_section(index: dict, metadata: dict) -> str:
+def render_badge_section(index: BadgeIndex, metadata: dict[str, str]) -> str:
     badges = index.get("badges")
-    if not isinstance(badges, list) or not badges:
+    if not badges:
         raise ValueError("Badge index must contain a non-empty badges array.")
 
-    badge_markdown = []
+    badge_markdown: list[str] = []
 
-    for badge in badges:
+    for badge in cast(list[BadgeDefinition], badges):
         field = badge["metadata_field"]
         if field not in metadata:
             raise ValueError(f"Badge {badge['id']} references missing metadata field: {field}")
@@ -162,9 +194,9 @@ def render_badge_section(index: dict, metadata: dict) -> str:
     return " ".join(badge_markdown)
 
 
-def render_badge_docs(index: dict) -> str:
+def render_badge_docs(index: BadgeIndex) -> str:
     badges = index.get("badges")
-    if not isinstance(badges, list) or not badges:
+    if not badges:
         raise ValueError("Badge index must contain a non-empty badges array.")
 
     table_lines = [
@@ -172,7 +204,7 @@ def render_badge_docs(index: dict) -> str:
         "| --- | --- | --- | --- |",
     ]
 
-    for badge in badges:
+    for badge in cast(list[BadgeDefinition], badges):
         field = badge["metadata_field"]
         label = badge["label"]
         table_lines.append(
@@ -180,7 +212,7 @@ def render_badge_docs(index: dict) -> str:
         )
 
     lines = [
-        f"# {index.get('docs_heading', 'Status Badges')}",
+        f"# {cast(str, index.get('docs_heading', 'Status Badges'))}",
         "",
         "The README displays these badges near the top of the page. They are generated from `badges/index.json` and `badges/metadata.json`.",
         "",
@@ -192,9 +224,9 @@ def render_badge_docs(index: dict) -> str:
     return "\n".join(lines)
 
 
-def replace_generated_section(readme: str, index: dict, section: str) -> str:
-    start_marker = index["start_marker"]
-    end_marker = index["end_marker"]
+def replace_generated_section(readme: str, index: BadgeIndex, section: str) -> str:
+    start_marker = cast(str, index["start_marker"])
+    end_marker = cast(str, index["end_marker"])
     generated = f"{start_marker}\n{section}\n{end_marker}"
 
     if start_marker in readme and end_marker in readme:
@@ -211,12 +243,12 @@ def replace_generated_section(readme: str, index: dict, section: str) -> str:
 
 
 def update_metadata(
-    metadata: dict,
+    metadata: dict[str, str],
     sync_status: str | None,
     version: str | None,
     uiod_version: str | None,
     stellaris_version: str | None,
-) -> dict:
+) -> dict[str, str]:
     metadata = dict(metadata)
     if version is not None:
         metadata["version"] = version
@@ -229,51 +261,64 @@ def update_metadata(
     return metadata
 
 
-def write_json(path: Path, data: dict) -> None:
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
+def write_json(path: Path, data: dict[str, object]) -> None:
+    _ = path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args() -> BadgeArguments:
     parser = argparse.ArgumentParser(description="Render generated status badges into README.md.")
-    parser.add_argument("--index", type=Path, default=DEFAULT_INDEX, help="Badge index path.")
-    parser.add_argument("--version", help="Internal date/time version value to write before rendering.")
-    parser.add_argument(
+    _ = parser.add_argument("--index", type=Path, default=DEFAULT_INDEX, help="Badge index path.")
+    _ = parser.add_argument("--version", help="Internal date/time version value to write before rendering.")
+    _ = parser.add_argument(
         "--version-now",
         action="store_true",
         help="Set the internal version to the current UTC date/time before rendering.",
     )
-    parser.add_argument("--uiod-version", help="UIOD upstream version value to write before rendering.")
-    parser.add_argument("--stellaris-version", help="Stellaris supported version value to write before rendering.")
-    parser.add_argument(
+    _ = parser.add_argument("--uiod-version", help="UIOD upstream version value to write before rendering.")
+    _ = parser.add_argument("--stellaris-version", help="Stellaris supported version value to write before rendering.")
+    _ = parser.add_argument(
         "--uiod-descriptor",
         type=Path,
         help="Downloaded descriptor.mod used to derive uiod_version from the upstream mod version field.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--workshop-acf",
         type=Path,
         help="Steam appworkshop ACF file used to derive uiod_version from the workshop timeupdated value.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--uiod-workshop-id",
         default=DEFAULT_UIOD_WORKSHOP_ID,
         help=f"Workshop ID to read from --workshop-acf. Defaults to {DEFAULT_UIOD_WORKSHOP_ID}.",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--uiod-file-fallback",
         type=Path,
         help="File used to derive a stable content-hash uiod_version when --workshop-acf is unavailable.",
     )
-    parser.add_argument("--sync-status", help="Optional sync_status metadata value to write before rendering.")
-    parser.add_argument("--check", action="store_true", help="Fail if README.md or metadata would change.")
-    return parser.parse_args()
+    _ = parser.add_argument("--sync-status", help="Optional sync_status metadata value to write before rendering.")
+    _ = parser.add_argument("--check", action="store_true", help="Fail if README.md or metadata would change.")
+    parsed = parser.parse_args()
+    return BadgeArguments(
+        index=cast(Path, parsed.index),
+        version=cast(str | None, parsed.version),
+        version_now=cast(bool, parsed.version_now),
+        uiod_version=cast(str | None, parsed.uiod_version),
+        stellaris_version=cast(str | None, parsed.stellaris_version),
+        uiod_descriptor=cast(Path | None, parsed.uiod_descriptor),
+        workshop_acf=cast(Path | None, parsed.workshop_acf),
+        uiod_workshop_id=cast(str, parsed.uiod_workshop_id),
+        uiod_file_fallback=cast(Path | None, parsed.uiod_file_fallback),
+        sync_status=cast(str | None, parsed.sync_status),
+        check=cast(bool, parsed.check),
+    )
 
 
-def configured_docs_path(index: dict) -> Path | None:
-    return resolve_repo_path(index["docs_path"]) if "docs_path" in index else None
+def configured_docs_path(index: BadgeIndex) -> Path | None:
+    return resolve_repo_path(cast(str, index["docs_path"])) if "docs_path" in index else None
 
 
-def derive_descriptor_versions(args: argparse.Namespace) -> tuple[str | None, str | None]:
+def derive_descriptor_versions(args: BadgeArguments) -> tuple[str | None, str | None]:
     if args.uiod_descriptor is None:
         return args.uiod_version, args.stellaris_version
 
@@ -286,7 +331,7 @@ def derive_descriptor_versions(args: argparse.Namespace) -> tuple[str | None, st
     return args.uiod_version, args.stellaris_version
 
 
-def derive_workshop_version(args: argparse.Namespace, uiod_version: str | None) -> str | None:
+def derive_workshop_version(args: BadgeArguments, uiod_version: str | None) -> str | None:
     if uiod_version is not None or args.workshop_acf is None:
         return uiod_version
 
@@ -299,13 +344,13 @@ def derive_workshop_version(args: argparse.Namespace, uiod_version: str | None) 
     return uiod_version
 
 
-def derive_file_fallback_version(args: argparse.Namespace, uiod_version: str | None) -> str | None:
+def derive_file_fallback_version(args: BadgeArguments, uiod_version: str | None) -> str | None:
     if uiod_version is not None or args.uiod_file_fallback is None:
         return uiod_version
     return uiod_version_from_file(resolve_repo_path(str(args.uiod_file_fallback)))
 
 
-def derive_versions(args: argparse.Namespace) -> tuple[str | None, str | None, str | None]:
+def derive_versions(args: BadgeArguments) -> tuple[str | None, str | None, str | None]:
     version = current_timestamp_version() if args.version_now else args.version
     uiod_version, stellaris_version = derive_descriptor_versions(args)
     uiod_version = derive_workshop_version(args, uiod_version)
@@ -314,8 +359,8 @@ def derive_versions(args: argparse.Namespace) -> tuple[str | None, str | None, s
 
 
 def render_outputs(
-    index: dict,
-    metadata: dict,
+    index: BadgeIndex,
+    metadata: dict[str, str],
     readme_path: Path,
     docs_path: Path | None,
 ) -> tuple[str, str, str | None, str | None]:
@@ -334,8 +379,8 @@ def read_existing_text(path: Path | None) -> str | None:
 
 
 def outputs_changed(
-    current_metadata: dict,
-    metadata: dict,
+    current_metadata: dict[str, str],
+    metadata: dict[str, str],
     current_readme: str,
     next_readme: str,
     current_docs: str | None,
@@ -352,29 +397,29 @@ def outputs_changed(
 
 def write_outputs(
     metadata_path: Path,
-    metadata: dict,
+    metadata: dict[str, str],
     readme_path: Path,
     next_readme: str,
     docs_path: Path | None,
     next_docs: str | None,
 ) -> None:
-    write_json(metadata_path, metadata)
-    readme_path.write_text(next_readme, encoding="utf-8", newline="\n")
+    write_json(metadata_path, cast(dict[str, object], metadata))
+    _ = readme_path.write_text(next_readme, encoding="utf-8", newline="\n")
     if docs_path is not None and next_docs is not None:
-        docs_path.write_text(next_docs, encoding="utf-8", newline="\n")
+        _ = docs_path.write_text(next_docs, encoding="utf-8", newline="\n")
 
 
 def main() -> int:
     args = parse_args()
     index_path = resolve_repo_path(str(args.index))
     index = load_json(index_path)
-    metadata_path = resolve_repo_path(index["metadata_path"])
-    readme_path = resolve_repo_path(index["readme_path"])
+    metadata_path = resolve_repo_path(cast(str, index["metadata_path"]))
+    readme_path = resolve_repo_path(cast(str, index["readme_path"]))
     docs_path = configured_docs_path(index)
 
     version, uiod_version, stellaris_version = derive_versions(args)
     metadata = update_metadata(
-        load_json(metadata_path),
+        cast(dict[str, str], load_json(metadata_path)),
         args.sync_status,
         version,
         uiod_version,
@@ -383,7 +428,7 @@ def main() -> int:
     current_readme, next_readme, current_docs, next_docs = render_outputs(index, metadata, readme_path, docs_path)
 
     if args.check:
-        current_metadata = load_json(metadata_path)
+        current_metadata = cast(dict[str, str], load_json(metadata_path))
         if outputs_changed(current_metadata, metadata, current_readme, next_readme, current_docs, next_docs):
             print("Generated status badges are out of date.")
             return 1
