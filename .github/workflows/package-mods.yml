@@ -1,0 +1,50 @@
+name: Package Stellaris mods
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "mods/**"
+      - "variants.json"
+      - "scripts/package_mods.py"
+      - ".github/workflows/package-mods.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package-mods-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Build installable mod archives
+        run: python scripts/package_mods.py --output-dir dist
+
+      - name: Publish downloadable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="mod-packages-${SHORT_SHA:0:12}"
+          title="Installable mod packages (${SHORT_SHA:0:12})"
+          notes="Install each archive by extracting its contents into the Stellaris mod directory. Each archive contains descriptor.mod at its root."
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.zip --clobber
+          else
+            gh release create "$tag" dist/*.zip \
+              --target "$GITHUB_SHA" \
+              --title "$title" \
+              --notes "$notes"
+          fi

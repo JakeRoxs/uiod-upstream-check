@@ -3,7 +3,9 @@
 This repository monitors three UI Overhaul Dynamic Steam Workshop mods and regenerates the Multiplayer Spacebar Pause mod folders when upstream changes are detected.
 
 <!-- status-badges:start -->
+
 ![Version: 2026.12.07.0519](https://img.shields.io/badge/Version-2026.12.07.0519-blue) ![UIOD: 4.6.*](https://img.shields.io/badge/UIOD-4.6.%2A-purple) ![Stellaris: v4.6.*](https://img.shields.io/badge/Stellaris-v4.6.%2A-informational) ![Sync: synced](https://img.shields.io/badge/Sync-synced-brightgreen)
+
 <!-- status-badges:end -->
 
 ## What This Produces
@@ -17,27 +19,29 @@ The repository keeps committed copies of upstream baselines, generated patched f
 
 The GitHub Actions workflow refreshes these files and opens or updates a pull request when the committed outputs differ from the latest upstream state.
 
+When generated mod files are merged into `main`, a separate workflow packages each variant as an installable ZIP and publishes them as assets on a GitHub Release.
+
 ## Repository Layout
 
-| Path | Purpose |
-| --- | --- |
-| `variants.json` | Metadata for the supported UIOD variants and their generated output paths. |
-| `vendor/` | Vendored upstream GUI files downloaded from Steam Workshop. |
-| `patched/` | Generated patched GUI files. |
-| `mods/` | Complete generated mod folders ready for local deployment or Workshop upload. |
-| `scripts/` | Update, verification, and badge generation scripts. |
-| `badges/` | Badge definitions and generated metadata. |
-| `.github/workflows/` | Scheduled upstream check workflow. |
+| Path                 | Purpose                                                                       |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `variants.json`      | Metadata for the supported UIOD variants and their generated output paths.    |
+| `vendor/`            | Vendored upstream GUI files downloaded from Steam Workshop.                   |
+| `patched/`           | Generated patched GUI files.                                                  |
+| `mods/`              | Complete generated mod folders ready for local deployment or Workshop upload. |
+| `scripts/`           | Update, verification, and badge generation scripts.                           |
+| `badges/`            | Badge definitions and generated metadata.                                     |
+| `.github/workflows/` | Scheduled upstream check workflow.                                            |
 
 ## Variants
 
 Variant metadata lives in `variants.json`.
 
-| Variant       | Upstream Workshop item                                                                        | Published patched mod                                                                              | Upstream file               | Generated mod folder                         |
-| ------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------- |
-| `uiod`        | [UIOD `1623423360`](https://steamcommunity.com/workshop/filedetails/?id=1623423360)           | [UIOD + MP Spacebar Pause `3759229377`](https://steamcommunity.com/sharedfiles/filedetails/?id=3759229377) | `interface/main.gui`        | `mods/UIOD + MP Spacebar Pause`              |
-| `uiod-et`     | [UIOD ET `1780481482`](https://steamcommunity.com/sharedfiles/filedetails/?id=1780481482)     | [UIOD ET + MP Spacebar Pause `3759229978`](https://steamcommunity.com/sharedfiles/filedetails/?id=3759229978) | `interface/main_topbar.gui` | `mods/UIOD ET + MP Spacebar Pause`           |
-| `uiod-etfdlc` | [UIOD ETFDLC `3090328185`](https://steamcommunity.com/sharedfiles/filedetails/?id=3090328185) | [UIOD ETFDLC + MP Spacebar Pause `3759228189`](https://steamcommunity.com/sharedfiles/filedetails/?id=3759228189) | `interface/main_topbar.gui` | `mods/UIOD ETFDLC + MP Spacebar Pause`       |
+| Variant       | Upstream Workshop item                                                                        | Published patched mod                                                                                             | Upstream file               | Generated mod folder                   |
+| ------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------- | -------------------------------------- |
+| `uiod`        | [UIOD `1623423360`](https://steamcommunity.com/workshop/filedetails/?id=1623423360)           | [UIOD + MP Spacebar Pause `3759229377`](https://steamcommunity.com/sharedfiles/filedetails/?id=3759229377)        | `interface/main.gui`        | `mods/UIOD + MP Spacebar Pause`        |
+| `uiod-et`     | [UIOD ET `1780481482`](https://steamcommunity.com/sharedfiles/filedetails/?id=1780481482)     | [UIOD ET + MP Spacebar Pause `3759229978`](https://steamcommunity.com/sharedfiles/filedetails/?id=3759229978)     | `interface/main_topbar.gui` | `mods/UIOD ET + MP Spacebar Pause`     |
+| `uiod-etfdlc` | [UIOD ETFDLC `3090328185`](https://steamcommunity.com/sharedfiles/filedetails/?id=3090328185) | [UIOD ETFDLC + MP Spacebar Pause `3759228189`](https://steamcommunity.com/sharedfiles/filedetails/?id=3759228189) | `interface/main_topbar.gui` | `mods/UIOD ETFDLC + MP Spacebar Pause` |
 
 ## Patch Logic
 
@@ -66,6 +70,8 @@ The workflow:
 6. Opens or updates a pull request only when generated files changed.
 
 SteamCMD and downloaded workshop content are cached in `.steamcmd-cache` between workflow runs. The workflow still uses SteamCMD `validate` so cached workshop items are checked and updated when Steam has newer content.
+
+`.github/workflows/package-mods.yml` runs after changes to generated mod folders are pushed to `main`. It creates one ZIP per variant with `descriptor.mod` at the archive root and publishes the ZIPs as assets on a commit-specific GitHub Release. Extract a ZIP into the Stellaris `mod` directory to install it locally.
 
 ## Common Workflow
 
