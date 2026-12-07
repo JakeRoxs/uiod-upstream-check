@@ -647,7 +647,7 @@ guiTypes = {
 				}
 			}
 			containerWindowType = {
-				name = "uiod_crisis_group"
+				name = "tb_uiod_crisis_group"
 				size = { width = 85 height = 20 }
 				position = { x = @static_c8 y = @row2 }
 				background = {
@@ -901,7 +901,7 @@ guiTypes = {
 					}
 				}
 				containerWindowType = {
-					name = "uiod_merged_research_group"
+					name = "tb_uiod_merged_research_group"
 					size = { width = 64 height = 20 }
 					position = { x = @static_c12 y = @row2 }
 					background = {
