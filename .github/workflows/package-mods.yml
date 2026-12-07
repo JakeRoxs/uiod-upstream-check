@@ -37,10 +37,12 @@ jobs:
         run: |
           set -euo pipefail
           tag="mod-packages-${SHORT_SHA:0:12}"
-          title="Installable mod packages (${SHORT_SHA:0:12})"
+          versions="$(python scripts/package_mods.py --release-version-label)"
+          title="${versions} mod packages (${SHORT_SHA:0:12})"
           notes="Install each archive by extracting its contents into the Stellaris mod directory. Each archive contains descriptor.mod at its root."
 
           if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes "$notes"
             gh release upload "$tag" dist/*.zip --clobber
           else
             gh release create "$tag" dist/*.zip \

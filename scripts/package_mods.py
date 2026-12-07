@@ -1,6 +1,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 from typing import TypedDict, cast
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -69,21 +70,51 @@ def package_all(
     ]
 
 
+def release_version_label(manifest: Manifest, repo_root: Path = ROOT) -> str:
+    stellaris_versions: set[str] = set()
+    upstream_versions: set[str] = set()
+    for variant, config in manifest.items():
+        descriptor = repo_root / config["mod_path"] / "descriptor.mod"
+        if not descriptor.is_file():
+            raise FileNotFoundError(f"Mod descriptor not found for {variant}: {descriptor}")
+        content = descriptor.read_text(encoding="utf-8-sig")
+        for field, versions in (
+            ("supported_version", stellaris_versions),
+            ("version", upstream_versions),
+        ):
+            match = re.search(rf'^\s*{field}\s*=\s*"([^"]+)"', content, re.MULTILINE)
+            if match is None:
+                raise ValueError(f"Mod descriptor is missing {field}: {descriptor}")
+            versions.add(match.group(1))
+
+    return (
+        f"Stellaris {', '.join(sorted(stellaris_versions))} / "
+        f"UIOD upstream {', '.join(sorted(upstream_versions))}"
+    )
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create installable mod ZIP packages.")
     _ = parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     _ = parser.add_argument("--output-dir", type=Path, default=ROOT / "dist")
+    _ = parser.add_argument(
+        "--release-version-label",
+        action="store_true",
+        help="Print the Stellaris and upstream versions found in the mod descriptors.",
+    )
     return parser.parse_args()
 
 
-def main() -> int:
+def main() -> None:
     args = parse_args()
     manifest = load_manifest(cast(Path, args.manifest))
-    output_dir = cast(Path, args.output_dir)
-    for archive in package_all(manifest, output_dir):
-        print(archive)
-    return 0
+    if cast(bool, args.release_version_label):
+        print(release_version_label(manifest))
+    else:
+        output_dir = cast(Path, args.output_dir)
+        for archive in package_all(manifest, output_dir):
+            print(archive)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

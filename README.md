@@ -71,7 +71,7 @@ The workflow:
 
 SteamCMD and downloaded workshop content are cached in `.steamcmd-cache` between workflow runs. The workflow still uses SteamCMD `validate` so cached workshop items are checked and updated when Steam has newer content.
 
-`.github/workflows/package-mods.yml` runs after changes to generated mod folders are pushed to `main`. It creates one ZIP per variant with `descriptor.mod` at the archive root and publishes the ZIPs as assets on a commit-specific GitHub Release. Extract a ZIP into the Stellaris `mod` directory to install it locally.
+`.github/workflows/package-mods.yml` runs after changes to generated mod folders are pushed to `main`. It creates one ZIP per variant with `descriptor.mod` at the archive root and publishes the ZIPs as assets on a commit-specific GitHub Release. The release title includes the Stellaris `supported_version` and upstream UIOD `version` read from the generated descriptors. Extract a ZIP into the Stellaris `mod` directory to install it locally.
 
 ## Common Workflow
 
