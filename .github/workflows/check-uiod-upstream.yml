@@ -134,6 +134,7 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/update_status_badges.py \
+            --version-now \
             --sync-status synced \
             --uiod-descriptor "$GITHUB_WORKSPACE/.steamcmd-cache/content/steamapps/workshop/content/281990/1623423360/descriptor.mod" \
             --workshop-acf "$GITHUB_WORKSPACE/.steamcmd-cache/content/steamapps/workshop/appworkshop_281990.acf" \

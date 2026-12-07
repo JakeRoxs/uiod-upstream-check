@@ -3,7 +3,7 @@
 This repository monitors three UI Overhaul Dynamic Steam Workshop mods and regenerates the Multiplayer Spacebar Pause mod folders when upstream changes are detected.
 
 <!-- status-badges:start -->
-![Version: 2026.07.10.2112](https://img.shields.io/badge/Version-2026.07.10.2112-blue) ![UIOD: 4.6.*](https://img.shields.io/badge/UIOD-4.6.%2A-purple) ![Stellaris: v4.6.*](https://img.shields.io/badge/Stellaris-v4.6.%2A-informational) ![Sync: synced](https://img.shields.io/badge/Sync-synced-brightgreen)
+![Version: 2026.12.07.0451](https://img.shields.io/badge/Version-2026.12.07.0451-blue) ![UIOD: 4.6.*](https://img.shields.io/badge/UIOD-4.6.%2A-purple) ![Stellaris: v4.6.*](https://img.shields.io/badge/Stellaris-v4.6.%2A-informational) ![Sync: synced](https://img.shields.io/badge/Sync-synced-brightgreen)
 <!-- status-badges:end -->
 
 ## What This Produces
