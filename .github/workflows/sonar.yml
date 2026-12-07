@@ -14,6 +14,13 @@ permissions:
 jobs:
   sonar:
     name: Analyze
+    if: (
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+      github.base_ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.actor != 'dependabot[bot]'))
     runs-on: ubuntu-latest
 
     steps:
