@@ -2,3 +2,4 @@
 /.steamcmd-cache/
 /.coverage
 /coverage.xml
+/.vscode/
